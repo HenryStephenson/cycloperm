@@ -1,0 +1,37 @@
+[build-system]
+requires = ["flit_core >=3.2,<4"]
+build-backend = "flit_core.buildapi"
+
+[project]
+name = "cycpep_ml"
+version = "0.0.1"
+description = "Leveraging basic physical and chemical descriptors of macrocycle peptides to build machine learning prediction models to calculate expected peptide permeability through lipid membranes."
+authors = [
+  { name = "Henry Stephenson" },
+]
+license = { file = "LICENSE" }
+readme = "README.md"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License"
+]
+dependencies = [
+    "pip",
+    "python-dotenv",
+    "ruff",
+]
+requires-python = "~=3.13.0"
+
+
+[tool.ruff]
+line-length = 99
+src = ["cycpep_ml"]
+include = ["pyproject.toml", "cycpep_ml/**/*.py"]
+
+[tool.ruff.lint]
+extend-select = ["I"]  # Add import sorting
+
+[tool.ruff.lint.isort]
+known-first-party = ["cycpep_ml"]
+force-sort-within-sections = true
+
