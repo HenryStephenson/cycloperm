@@ -19,9 +19,14 @@ dependencies = [
     "pip",
     "python-dotenv",
     "ruff",
+    "numpy>=1.22.0",
+    "pandas>=1.4.0",
+    "scikit-learn>=1.0.0",
+    "rdkit>=2022.03.1",
+    "joblib>=1.1.0",
+    "streamlit>=1.18.0"
 ]
 requires-python = "~=3.13.0"
-
 
 [tool.ruff]
 line-length = 99
@@ -34,4 +39,3 @@ extend-select = ["I"]  # Add import sorting
 [tool.ruff.lint.isort]
 known-first-party = ["cycpep_ml"]
 force-sort-within-sections = true
-
