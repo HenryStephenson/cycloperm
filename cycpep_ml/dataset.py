@@ -50,13 +50,22 @@ def load_pampa_data(filepath="data/raw/REAL_CycPeptMPDB.csv", seed=42):
     if not os.path.exists(filepath):
         raise FileNotFoundError(f"Dataset not found at {filepath}.")
     
-    # Fix: Added low_memory=False to suppress DtypeWarning on column mixed types
     df = pd.read_csv(filepath, low_memory=False)
     
     if 'PAMPA' not in df.columns or 'SMILES' not in df.columns:
         raise ValueError("Dataset must contain 'SMILES' and 'PAMPA' columns.")
         
-    df_filtered = df.dropna(subset=['PAMPA']).copy().reset_index(drop=True)
+    # Drop rows with missing PAMPA or invalid SMILES upfront
+    df_filtered = df.dropna(subset=['PAMPA', 'SMILES']).copy()
+    
+    valid_indices = []
+    for idx, smi in enumerate(df_filtered['SMILES']):
+        if Chem.MolFromSmiles(str(smi)) is not None:
+            valid_indices.append(idx)
+            
+    df_filtered = df_filtered.iloc[valid_indices].reset_index(drop=True)
+    
+    # Perform Scaffold Split (80% train, 10% val, 10% test)
     train_df, val_df, test_df = scaffold_split(df_filtered, seed=seed)
     
     return {
