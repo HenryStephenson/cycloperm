@@ -23,7 +23,8 @@ make requirements
 
 # Place your dataset at data/raw/REAL_CycPeptMPDB.csv, then:
 make train      # Trains baseline models and saves them to models/
-make app        # Launches the Streamlit user interface```
+make app        # Launches the Streamlit user interface
+```
 
 
 ## Project Organization
