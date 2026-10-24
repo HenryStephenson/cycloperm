@@ -49,8 +49,8 @@ format:
 ## Set up Python interpreter environment (Conda)
 .PHONY: create_environment
 create_environment:
-	conda create --name $(PROJECT_NAME) python=$(PYTHON_VERSION) -y
-	@echo ">>> conda env created. Activate with:\nconda activate $(PROJECT_NAME)"
+	conda create --name $(PROJECT_NAME) python=$(PYTHON_VERSION) pip -y
+	@echo ">>> conda env created with pip. Activate with:\nconda activate $(PROJECT_NAME)"
 
 #################################################################################
 # Self Documenting Commands                                                     #
