@@ -4,7 +4,26 @@
     <img src="https://img.shields.io/badge/CCDS-Project%20template-328F97?logo=cookiecutter" />
 </a>
 
-Leveraging basic physical and chemical descriptors of macrocycle peptides to build machine learning prediction models to calculate expected peptide permeability through lipid membranes.
+Leveraging physicochemical descriptors and SMILES-derived graphs of macrocyclic peptides to build machine learning prediction models to calculate expected peptide permeability through lipid membranes.
+
+## Quick Start
+
+Clone the repository and run the setup commands:
+
+```bash
+git clone [https://github.com/your-username/your-repo-name.git](https://github.com/your-username/your-repo-name.git)
+cd your-repo-name
+
+# 1. Install dependencies and the package
+make install
+
+# 2. Place your raw dataset at data/raw/REAL_CycPeptMPDB.csv
+
+# 3. Train the baseline models
+make train
+
+# 4. Launch the interactive web UI
+make app
 
 ## Project Organization
 
