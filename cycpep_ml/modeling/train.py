@@ -1,6 +1,8 @@
 import os
 import joblib
 import numpy as np
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import LinearRegression
 from sklearn.svm import SVR
 from sklearn.ensemble import RandomForestRegressor
@@ -10,24 +12,31 @@ from cycpep_ml.dataset import load_pampa_data
 from cycpep_ml.features import extract_baseline_features
 
 def train_baselines():
-    print("Loading data using Murcko scaffold split...")
+    print("Loading and sanitizing data using Murcko scaffold split...")
     data = load_pampa_data()
     
     X_train_smiles = data["X_train"]
-    y_train = data["y_train"]
+    y_train = data["y_train"]  # Already log-scale values (-4.5, -6.0, etc.)
     X_val_smiles = data["X_val"]
     y_val = data["y_val"]
     X_test_smiles = data["X_test"]
     y_test = data["y_test"]
 
-    print("Extracting RDKit features for train, val, and test sets...")
+    print("Extracting RDKit features (Morgan fingerprints + Descriptors)...")
     X_train = extract_baseline_features(X_train_smiles)
     X_val = extract_baseline_features(X_val_smiles)
     X_test = extract_baseline_features(X_test_smiles)
 
+    # Define models with Pipeline scaling to prevent data leakage and ensure stable convergence
     models = {
-        "linear_regression": LinearRegression(),
-        "svm": SVR(kernel='rbf', C=1.0),
+        "linear_regression": Pipeline([
+            ('scaler', StandardScaler()),
+            ('regressor', LinearRegression())
+        ]),
+        "svm": Pipeline([
+            ('scaler', StandardScaler()),
+            ('regressor', SVR(kernel='rbf', C=1.0, epsilon=0.1))
+        ]),
         "random_forest": RandomForestRegressor(n_estimators=100, random_state=42, n_jobs=-1)
     }
 
@@ -50,10 +59,10 @@ def train_baselines():
         
         print(f"   [{name} | Test OOD] MAE: {test_mae:.4f} | RMSE: {test_rmse:.4f} | R2: {test_r2:.4f}")
         
-        # Save model checkpoint
+        # Save entire trained pipeline object
         model_path = os.path.join("models", f"{name}_model.pkl")
         joblib.dump(model, model_path)
-        print(f"   Saved model to {model_path}")
+        print(f"   Saved model pipeline to {model_path}")
 
 if __name__ == "__main__":
     train_baselines()
