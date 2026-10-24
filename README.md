@@ -11,8 +11,8 @@ Leveraging physicochemical descriptors and SMILES-derived graphs of macrocyclic 
 Clone the repository and run the setup commands:
 
 ```bash
-git clone [https://github.com/your-username/your-repo-name.git](https://github.com/your-username/your-repo-name.git)
-cd your-repo-name
+git clone git@github.com:HenryStephenson/exsu500-project.git
+cd exsu500-project
 
 # 1. Install dependencies and the package
 make install
