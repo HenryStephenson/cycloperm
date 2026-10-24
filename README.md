@@ -14,16 +14,16 @@ Clone the repository and run the setup commands:
 git clone git@github.com:HenryStephenson/exsu500-project.git
 cd exsu500-project
 
-# 1. Install dependencies and the package
-make install
+# Create/activate your conda environment (optional, or use base python 3.13)
+make create_environment
+conda activate cycpep-permeability
 
-# 2. Place your raw dataset at data/raw/REAL_CycPeptMPDB.csv
+# Install all dependencies and package in one go
+make requirements
 
-# 3. Train the baseline models
-make train
-
-# 4. Launch the interactive web UI
-make app
+# Place your dataset at data/raw/REAL_CycPeptMPDB.csv, then:
+make train      # Trains baseline models and saves them to models/
+make app        # Launches the Streamlit user interface
 
 ## Project Organization
 
