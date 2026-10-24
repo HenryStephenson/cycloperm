@@ -1,109 +1,260 @@
-import os
+"""Train and rigorously evaluate baseline permeability models.
+
+Protocol (per seed):
+  1. Split by scaffold into train / val / test (test is never used for any decision).
+  2. For each model, tune hyperparameters with scaffold-grouped CV *inside train only*.
+  3. Compare models on validation; report test once as the unbiased estimate.
+  4. Repeat over several seeds and report mean +/- std (a single split is very noisy).
+
+Run:  python -m cycpep_ml.modeling.train --seeds 42 43 44
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import platform
+from datetime import datetime, timezone
+
 import joblib
 import numpy as np
+import pandas as pd
+import rdkit
+import sklearn
+from scipy.stats import loguniform, pearsonr, spearmanr
+from sklearn.compose import TransformedTargetRegressor
+from sklearn.dummy import DummyRegressor
+from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
+from sklearn.linear_model import Ridge
+from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error
+from sklearn.model_selection import GroupKFold, KFold, RandomizedSearchCV
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
-from sklearn.linear_model import Ridge
 from sklearn.svm import SVR
-from sklearn.ensemble import RandomForestRegressor
-from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error
 
-from cycpep_ml.dataset import load_pampa_data
-from cycpep_ml.features import extract_baseline_features
+from cycpep_ml import config
+from cycpep_ml.dataset import load_dataset, split_indices
+from cycpep_ml.features import FEATURE_VERSION, build_preprocessor, featurize_cached
 
-def print_banner(title):
-    print("\n" + "="*70)
-    print(f" DIAGNOSTIC: {title}")
-    print("="*70)
+logger = logging.getLogger("cycpep_ml.train")
 
-def evaluate_and_print(y_true, y_pred, label="Evaluation"):
-    mae = mean_absolute_error(y_true, y_pred)
-    rmse = root_mean_squared_error(y_true, y_pred)
-    r2 = r2_score(y_true, y_pred)
-    print(f"   [{label}] MAE: {mae:.4f} | RMSE: {rmse:.4f} | R2: {r2:.4f}")
-    return mae, rmse, r2
 
-def train_baselines():
-    print_banner("1. DATASET & MURCKO SCAFFOLD SPLIT")
-    data = load_pampa_data()
-    
-    X_train_smiles, y_train = data["X_train"], data["y_train"]
-    X_val_smiles, y_val = data["X_val"], data["y_val"]
-    X_test_smiles, y_test = data["X_test"], data["y_test"]
+def banner(title: str) -> None:
+    logger.info("\n%s\n %s\n%s", "=" * 70, title, "=" * 70)
 
-    print(f"-> Train samples:      {len(X_train_smiles)}")
-    print(f"-> Validation samples: {len(X_val_smiles)}")
-    print(f"-> Test (OOD) samples: {len(X_test_smiles)}")
-    
-    print(f"\n-> Target PAMPA (log10) Distributions:")
-    print(f"   Train      -> Mean: {np.mean(y_train):.3f} | Std: {np.std(y_train):.3f} | Min: {np.min(y_train):.3f} | Max: {np.max(y_train):.3f}")
-    print(f"   Validation -> Mean: {np.mean(y_val):.3f} | Std: {np.std(y_val):.3f} | Min: {np.min(y_val):.3f} | Max: {np.max(y_val):.3f}")
-    print(f"   Test       -> Mean: {np.mean(y_test):.3f} | Std: {np.std(y_test):.3f} | Min: {np.min(y_test):.3f} | Max: {np.max(y_test):.3f}")
 
-    print_banner("2. FEATURE EXTRACTION & SCALING VERIFICATION")
-    X_train = extract_baseline_features(X_train_smiles)
-    X_val = extract_baseline_features(X_val_smiles)
-    X_test = extract_baseline_features(X_test_smiles)
-
-    print(f"-> Feature Matrix Shape (Train): {X_train.shape}")
-    print(f"-> Total Features: {X_train.shape[1]} (2048 Morgan bits + 7 descriptors)")
-    print(f"-> Raw Feature Range (Before Scaler) -> Min: {X_train.min():.2f}, Max: {X_train.max():.2f}")
-
-    print_banner("3. MODEL TRAINING & DIAGNOSTIC INTROSPECTION")
-
-    # Tuned models with robust scaling
-    models = {
-        "ridge_regression": Pipeline([
-            ('scaler', StandardScaler()),
-            ('regressor', Ridge(alpha=10.0, random_state=42))
-        ]),
-        "svm": Pipeline([
-            ('scaler', StandardScaler()),
-            ('regressor', SVR(kernel='rbf', C=5.0, epsilon=0.05, gamma='scale'))
-        ]),
-        "random_forest": RandomForestRegressor(
-            n_estimators=150,
-            max_depth=None,
-            random_state=42,
-            n_jobs=-1
-        )
+# --------------------------------------------------------------------------- #
+# Metrics
+# --------------------------------------------------------------------------- #
+def regression_metrics(y_true, y_pred) -> dict[str, float]:
+    constant_pred = np.std(y_pred) < 1e-12
+    return {
+        "mae": mean_absolute_error(y_true, y_pred),
+        "rmse": root_mean_squared_error(y_true, y_pred),
+        "r2": r2_score(y_true, y_pred),
+        "pearson": np.nan if constant_pred else pearsonr(y_true, y_pred)[0],
+        "spearman": np.nan if constant_pred else spearmanr(y_true, y_pred)[0],
     }
 
-    os.makedirs("models", exist_ok=True)
 
-    for name, model in models.items():
-        print(f"\n--- Training: {name.upper()} ---")
-        model.fit(X_train, y_train)
-        
-        # Evaluate splits
-        train_preds = model.predict(X_train)
-        evaluate_and_print(y_train, train_preds, label="Train")
-        
-        val_preds = model.predict(X_val)
-        evaluate_and_print(y_val, val_preds, label="Validation")
-        
-        test_preds = model.predict(X_test)
-        evaluate_and_print(y_test, test_preds, label="Test OOD")
-        
-        # Diagnostic introspection
-        if name == "ridge_regression":
-            coefs = model.named_steps['regressor'].coef_
-            print(f"   [Diagnostic] Ridge Coefs L2 Norm: {np.linalg.norm(coefs):.4f} | Max: {coefs.max():.4f} | Min: {coefs.min():.4f}")
-        elif name == "svm":
-            svr_obj = model.named_steps['regressor']
-            n_support = len(svr_obj.support_)
-            print(f"   [Diagnostic] SVR Support Vectors: {n_support} / {len(X_train)} ({n_support/len(X_train)*100:.1f}%)")
-        elif name == "random_forest":
-            importances = model.feature_importances_
-            print(f"   [Diagnostic] RF Max Feature Importance: {importances.max():.4f} (Descriptor count: 7, Fingerprint bits: 2048)")
+# --------------------------------------------------------------------------- #
+# Models: every model shares the same leakage-safe preprocessing and a
+# standardised target (so SVR's C/epsilon are on a sensible scale).
+# --------------------------------------------------------------------------- #
+def _wrap(regressor) -> Pipeline:
+    return Pipeline(
+        [
+            ("prep", build_preprocessor()),
+            ("model", TransformedTargetRegressor(regressor=regressor, transformer=StandardScaler())),
+        ]
+    )
 
-        # Save checkpoint
-        model_path = os.path.join("models", f"{name}_model.pkl")
-        joblib.dump(model, model_path)
-        print(f"   Saved model pipeline to {model_path}")
 
-    print_banner("TRAINING COMPLETE")
-    print("Run `make train` anytime to review these diagnostics, or `make app` to launch the UI.")
+def model_specs(seed: int) -> dict[str, tuple[Pipeline, dict]]:
+    p = "model__regressor__"
+    return {
+        "dummy_mean": (_wrap(DummyRegressor(strategy="mean")), {}),
+        "ridge_regression": (
+            _wrap(Ridge()),
+            {p + "alpha": loguniform(1e0, 1e5)},
+        ),
+        "svm": (
+            _wrap(SVR(kernel="rbf")),
+            {
+                p + "C": loguniform(1e-1, 1e2),
+                p + "epsilon": [0.01, 0.05, 0.1, 0.2],
+                p + "gamma": ["scale", 1e-4, 3e-4, 1e-3, 3e-3, 1e-2],
+            },
+        ),
+        "random_forest": (
+            _wrap(RandomForestRegressor(n_estimators=300, n_jobs=1, random_state=seed)),
+            {
+                p + "max_features": [0.1, 0.3, "sqrt", 1.0],
+                p + "min_samples_leaf": [1, 2, 5],
+                p + "max_depth": [None, 20],
+            },
+        ),
+        "hist_gradient_boosting": (
+            _wrap(
+                HistGradientBoostingRegressor(
+                    max_iter=500, early_stopping=True, n_iter_no_change=20, random_state=seed
+                )
+            ),
+            {
+                p + "learning_rate": loguniform(2e-2, 2e-1),
+                p + "max_leaf_nodes": [8, 15, 31],
+                p + "min_samples_leaf": [10, 20, 40],
+                p + "l2_regularization": loguniform(1e-3, 1e1),
+            },
+        ),
+    }
+
+
+def fit_with_search(pipe, params, X, y, groups, n_iter, cv_folds, grouped, seed):
+    """Tune on the training set only. Returns (fitted_estimator, best_params, cv_rmse)."""
+    if not params:
+        return pipe.fit(X, y), {}, np.nan
+    cv = GroupKFold(n_splits=cv_folds) if grouped else KFold(cv_folds, shuffle=True, random_state=seed)
+    search = RandomizedSearchCV(
+        pipe, params, n_iter=n_iter, cv=cv, scoring="neg_root_mean_squared_error",
+        n_jobs=-1, random_state=seed, refit=True,
+    )
+    search.fit(X, y, groups=groups if grouped else None)
+    return search.best_estimator_, search.best_params_, -search.best_score_
+
+
+# --------------------------------------------------------------------------- #
+# Diagnostics
+# --------------------------------------------------------------------------- #
+def diagnose(name, best, y_train, y_test, test_pred) -> None:
+    lo, hi = float(y_train.min()), float(y_train.max())
+    logger.info(
+        "   [Diagnostic] test preds in [%.2f, %.2f] | train targets in [%.2f, %.2f] | test target std %.3f",
+        test_pred.min(), test_pred.max(), lo, hi, y_test.std(),
+    )
+    span = hi - lo
+    if test_pred.min() < lo - span or test_pred.max() > hi + span:
+        logger.warning("   [WARNING] %s extrapolates far outside the training target range.", name)
+
+    prep = best.named_steps["prep"]
+    n_fp = int(prep.named_transformers_["fp"].named_steps["freq"].mask_.sum())
+    reg = best.named_steps["model"].regressor_
+    if name == "ridge_regression":
+        c = reg.coef_
+        logger.info("   [Diagnostic] Ridge |coef| L2 %.3f, max %.3f (%d fp + rest descriptors)",
+                    np.linalg.norm(c), np.abs(c).max(), n_fp)
+    elif name == "svm":
+        n_sv = len(reg.support_)
+        logger.info("   [Diagnostic] SVR support vectors: %d / %d (%.1f%%)",
+                    n_sv, len(y_train), 100 * n_sv / len(y_train))
+    elif name == "random_forest":
+        imp = reg.feature_importances_
+        logger.info("   [Diagnostic] RF importance share: fingerprints %.1f%% (%d feats) | descriptors %.1f%% (%d feats)",
+                    100 * imp[:n_fp].sum(), n_fp, 100 * imp[n_fp:].sum(), len(imp) - n_fp)
+
+
+def _ms(series: pd.Series) -> str:
+    sd = series.std() if len(series) > 1 else 0.0
+    return f"{series.mean():.3f}±{sd:.3f}"
+
+
+def print_summary(results: pd.DataFrame) -> None:
+    banner("SUMMARY (mean ± std across seeds)")
+    for model, g in results.groupby("model", sort=False):
+        logger.info("--- %s ---", model.upper())
+        for split in ("train", "val", "test"):
+            s = g[g["split"] == split]
+            logger.info("   %-5s RMSE %s | MAE %s | R2 %s | Spearman %s",
+                        split, _ms(s["rmse"]), _ms(s["mae"]), _ms(s["r2"]), _ms(s["spearman"]))
+
+
+# --------------------------------------------------------------------------- #
+# Main
+# --------------------------------------------------------------------------- #
+def train_baselines(seeds, split="scaffold", n_iter=20, cv_folds=5, save=True) -> pd.DataFrame:
+    banner("1. DATASET")
+    df = load_dataset()
+    y_all = df["y"].to_numpy()
+    scaffolds = df["scaffold"].to_numpy()
+
+    banner("2. FEATURES (computed once; preprocessing is fit per training fold)")
+    X_all = featurize_cached(df["smiles"].tolist())
+    logger.info("Raw feature matrix: %s | non-finite entries: %d", X_all.shape, int((~np.isfinite(X_all)).sum()))
+
+    rows, first_seed_models, first_seed_params = [], {}, {}
+    for k, seed in enumerate(seeds):
+        banner(f"3. SEED {seed} ({split} split)")
+        tr, va, te = split_indices(df, method=split, seed=seed)
+        for label, idx in (("Train", tr), ("Val", va), ("Test", te)):
+            y = y_all[idx]
+            logger.info("   %-5s n=%-5d mean %.3f | std %.3f | min %.3f | max %.3f",
+                        label, len(idx), y.mean(), y.std(), y.min(), y.max())
+
+        for name, (pipe, params) in model_specs(seed).items():
+            logger.info("\n--- %s ---", name.upper())
+            best, best_params, cv_rmse = fit_with_search(
+                pipe, params, X_all[tr], y_all[tr], scaffolds[tr], n_iter, cv_folds,
+                grouped=(split == "scaffold"), seed=seed,
+            )
+            if best_params:
+                logger.info("   best params: %s | CV RMSE %.4f", best_params, cv_rmse)
+            for split_name, idx in (("train", tr), ("val", va), ("test", te)):
+                pred = best.predict(X_all[idx])
+                m = regression_metrics(y_all[idx], pred)
+                rows.append({"seed": seed, "model": name, "split": split_name, "cv_rmse": cv_rmse, **m})
+                logger.info("   [%-5s] MAE %.4f | RMSE %.4f | R2 %.4f | Spearman %.4f",
+                            split_name, m["mae"], m["rmse"], m["r2"], m["spearman"])
+            diagnose(name, best, y_all[tr], y_all[te], best.predict(X_all[te]))
+            if k == 0:
+                first_seed_models[name] = best
+                first_seed_params[name] = best_params
+
+    results = pd.DataFrame(rows)
+    print_summary(results)
+
+    # Model selection uses VALIDATION only (never test).
+    val = results[(results["split"] == "val") & (results["model"] != "dummy_mean")]
+    best_name = val.groupby("model")["rmse"].mean().idxmin()
+    logger.info("\nSelected model (lowest mean validation RMSE): %s", best_name)
+
+    if save:
+        config.MODELS_DIR.mkdir(parents=True, exist_ok=True)
+        config.REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+        for name, model in first_seed_models.items():
+            joblib.dump(model, config.MODELS_DIR / f"{name}_model.pkl")
+        results.to_csv(config.REPORTS_DIR / "cv_results.csv", index=False)
+        summary = results.groupby(["model", "split"])[["mae", "rmse", "r2", "pearson", "spearman"]].mean()
+        meta = {
+            "best_model": best_name,
+            "split": split,
+            "seeds": list(seeds),
+            "trained_at": datetime.now(timezone.utc).isoformat(),
+            "feature_version": FEATURE_VERSION,
+            "versions": {"python": platform.python_version(), "sklearn": sklearn.__version__,
+                         "rdkit": rdkit.__version__, "numpy": np.__version__},
+            "best_params_first_seed": first_seed_params,
+            "mean_metrics": {f"{m}/{s}": row.to_dict() for (m, s), row in summary.iterrows()},
+            "note": "Saved models were fit on the training split of the first seed only.",
+        }
+        with open(config.MODELS_DIR / "metadata.json", "w") as f:
+            json.dump(meta, f, indent=2, default=str)
+        logger.info("Saved models, metadata.json and reports/cv_results.csv")
+
+    banner("TRAINING COMPLETE")
+    return results
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--seeds", type=int, nargs="+", default=[config.RANDOM_SEED + i for i in range(3)])
+    ap.add_argument("--split", choices=["scaffold", "random"], default="scaffold")
+    ap.add_argument("--n-iter", type=int, default=20, help="random-search candidates per model")
+    ap.add_argument("--cv-folds", type=int, default=5)
+    ap.add_argument("--no-save", action="store_true")
+    args = ap.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    train_baselines(args.seeds, args.split, args.n_iter, args.cv_folds, save=not args.no_save)
+
 
 if __name__ == "__main__":
-    train_baselines()
+    main()
