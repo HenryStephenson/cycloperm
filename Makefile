@@ -10,21 +10,28 @@ PYTHON_INTERPRETER = python
 # COMMANDS                                                                      #
 #################################################################################
 
-
-## Install Python dependencies
+## Install Python dependencies and package in editable mode
 .PHONY: requirements
 requirements:
 	pip install -e .
-	
 
+## Run baseline model training pipeline
+.PHONY: train
+train:
+	python -m cycpep_ml.modeling.train
 
+## Launch the interactive Streamlit web UI
+.PHONY: app
+app:
+	streamlit run app.py
 
-## Delete all compiled Python files
+## Delete all compiled Python files and model artifacts
 .PHONY: clean
 clean:
 	find . -type f -name "*.py[co]" -delete
 	find . -type d -name "__pycache__" -delete
-
+	rm -rf models/*.pkl
+	find . -type d -name "*.egg-info" -exec rm -rf {} +
 
 ## Lint using ruff (use `make format` to do formatting)
 .PHONY: lint
@@ -38,26 +45,11 @@ format:
 	ruff check --fix
 	ruff format
 
-
-
-
-
-## Set up Python interpreter environment
+## Set up Python interpreter environment (Conda)
 .PHONY: create_environment
 create_environment:
-	
 	conda create --name $(PROJECT_NAME) python=$(PYTHON_VERSION) -y
-	
 	@echo ">>> conda env created. Activate with:\nconda activate $(PROJECT_NAME)"
-	
-
-
-
-#################################################################################
-# PROJECT RULES                                                                 #
-#################################################################################
-
-
 
 #################################################################################
 # Self Documenting Commands                                                     #
