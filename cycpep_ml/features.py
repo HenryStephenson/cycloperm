@@ -4,10 +4,6 @@ from rdkit.Chem import Descriptors
 from rdkit.Chem.rdFingerprintGenerator import GetMorganGenerator
 
 def smiles_to_morgan_fp(smiles_list, radius=2, n_bits=2048):
-    """
-    Converts a list of SMILES strings into a 2D numpy array of Morgan Fingerprints 
-    using modern RDKit MorganGenerator.
-    """
     morgan_gen = GetMorganGenerator(radius=radius, fpSize=n_bits)
     fps = []
     for smi in smiles_list:
@@ -21,24 +17,35 @@ def smiles_to_morgan_fp(smiles_list, radius=2, n_bits=2048):
             fps.append(np.zeros((n_bits,), dtype=np.int8))
     return np.array(fps)
 
-def smiles_to_physicochemical_descriptors(smiles_list):
+def smiles_to_all_rdkit_descriptors(smiles_list):
+    """
+    Extracts all available 2D RDKit descriptors (~200 features) 
+    instead of just 7 basic properties.
+    """
+    descriptor_names = [x[0] for x in Descriptors._descList]
+    calculator = [x[1] for x in Descriptors._descList]
+    
     features = []
     for smi in smiles_list:
         mol = Chem.MolFromSmiles(smi)
+        row = []
         if mol is not None:
-            mw = Descriptors.MolWt(mol)
-            logp = Descriptors.MolLogP(mol)
-            tpsa = Descriptors.TPSA(mol)
-            h_donors = Descriptors.NumHDonors(mol)
-            h_acceptors = Descriptors.NumHAcceptors(mol)
-            rot_bonds = Descriptors.NumRotatableBonds(mol)
-            ring_count = Descriptors.RingCount(mol)
-            features.append([mw, logp, tpsa, h_donors, h_acceptors, rot_bonds, ring_count])
+            for desc_func in calculator:
+                try:
+                    val = desc_func(mol)
+                    # Handle potential NaN or infinite values
+                    if val is None or np.isnan(val) or np.isinf(val):
+                        val = 0.0
+                    row.append(float(val))
+                except Exception:
+                    row.append(0.0)
         else:
-            features.append([0.0] * 7)
-    return np.array(features)
+            row = [0.0] * len(calculator)
+        features.append(row)
+    return np.array(features, dtype=np.float32)
 
 def extract_baseline_features(smiles_list):
     fps = smiles_to_morgan_fp(smiles_list)
-    desc = smiles_to_physicochemical_descriptors(smiles_list)
+    desc = smiles_to_all_rdkit_descriptors(smiles_list)
+    # Concatenate Morgan binary bits with comprehensive RDKit descriptors
     return np.hstack([fps, desc])
