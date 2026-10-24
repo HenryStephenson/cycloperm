@@ -13,7 +13,8 @@ PYTHON_INTERPRETER = python
 ## Install Python dependencies and package in editable mode
 .PHONY: requirements
 requirements:
-	pip install -e .
+	$(PYTHON_INTERPRETER) -m pip install --upgrade pip
+	$(PYTHON_INTERPRETER) -m pip install -e .
 
 ## Run baseline model training pipeline
 .PHONY: train
