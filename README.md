@@ -21,13 +21,10 @@ conda activate cycpep-permeability
 # 2. Install the package and all dependencies (including ruff for linting)
 make requirements
 
-# 3. Get the data (not included in the repo, see "Data" below)
-#    -> place it at data/raw/REAL_CycPeptMPDB.csv
-
-# 4. Check that everything works (about a minute after the first featurisation)
+# 3. Check that everything works
 make train-quick
 
-# 5. Train and evaluate all models (saves models/, metrics and reports)
+# 4. Train and evaluate all models (saves models/, metrics and reports)
 make train
 
 # 6. Use the models
@@ -39,7 +36,7 @@ The first run computes all RDKit descriptors for every molecule, which takes sev
 
 ## Data
 
-The dataset is not distributed with this repository. Download the cyclic peptide data from the CycPeptMPDB website and save it as `data/raw/REAL_CycPeptMPDB.csv`. The loader requires two columns:
+The dataset contained in this repository may be outdated; download the cyclic peptide data from the CycPeptMPDB website and save it as `data/raw/REAL_CycPeptMPDB.csv`. The loader requires two columns:
 
 | Column | Meaning |
 |---|---|
