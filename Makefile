@@ -22,7 +22,7 @@ TRAIN_MODULE = cycpep_ml.modeling.train
 .PHONY: requirements
 requirements:
 	$(PYTHON_INTERPRETER) -m pip install --upgrade pip
-	$(PYTHON_INTERPRETER) -m pip install -e .
+	$(PYTHON_INTERPRETER) -m pip install -e ".[dev]"
 
 ## Train and evaluate all baselines (tuned, multi-seed; override SEEDS, SPLIT, N_ITER, CV_FOLDS)
 .PHONY: train
