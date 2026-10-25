@@ -8,7 +8,7 @@ Leveraging physicochemical descriptors and fingerprints of macrocyclic peptides 
 
 ## Quick Start
 
-Requires Python 3.13 and [conda](https://docs.conda.io/) (optional but recommended; RDKit installs cleanly with pip on 3.13 as well).
+Requires Python 3.13 and [conda](https://docs.conda.io/).
 
 ```bash
 git clone git@github.com:HenryStephenson/exsu500-project.git
