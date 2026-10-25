@@ -4,7 +4,7 @@
     <img src="https://img.shields.io/badge/CCDS-Project%20template-328F97?logo=cookiecutter" />
 </a>
 
-Leveraging physicochemical descriptors and fingerprints of macrocyclic peptides to build machine learning models that predict peptide permeability through lipid membranes (PAMPA assay, log scale), with a Streamlit app for interactive predictions.
+Leveraging physicochemical descriptors and fingerprints of macrocyclic peptides to build machine learning models that predict peptide permeability through lipid membranes with a Streamlit app for interactive predictions.
 
 ## Quick Start
 
