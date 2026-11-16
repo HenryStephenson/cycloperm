@@ -154,7 +154,7 @@ Invalid SMILES raise a `ValueError` that lists the offending positions.
 ├── reports            <- Generated analysis (cv_results.csv, HTML, PDF, ...)
 │   └── figures        <- Generated graphics and figures to be used in reporting
 │
-└── cycpep_ml          <- Source code for use in this project.
+└── cycloperm          <- Source code for use in this project.
     │
     ├── __init__.py             <- Makes cycpep_ml a Python module
     ├── config.py               <- Paths and constants (resolved from the repo root)
