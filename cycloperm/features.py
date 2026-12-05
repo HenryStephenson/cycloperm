@@ -20,7 +20,7 @@ from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, StandardScaler
 
-from cycpep_ml import config
+from cycloperm import config
 
 FEATURE_VERSION = "2"
 MORGAN_RADIUS = 2
