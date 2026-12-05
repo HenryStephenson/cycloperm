@@ -153,11 +153,9 @@ Invalid SMILES raise a `ValueError` that lists the offending positions.
     ├── features.py             <- Fingerprints, descriptors, and the preprocessing pipeline
     │
     ├── modeling
-    │   ├── __init__.py
-    │   ├── predict.py          <- Inference with trained models
-    │   └── train.py            <- Tuning, evaluation, and saving of models
-    │
-    └── plots.py                <- Code to create visualizations
+        ├── __init__.py
+        ├── predict.py          <- Inference with trained models
+        └── train.py            <- Tuning, evaluation, and saving of models
 ```
 
 --------
