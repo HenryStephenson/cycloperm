@@ -16,7 +16,7 @@ cd cycloperm
 
 # 1. Create and activate an environment
 make create_environment
-conda activate cycpep-permeability
+conda activate cycloperm
 
 # 2. Install the package and all dependencies (including ruff for linting)
 make requirements
