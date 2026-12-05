@@ -134,27 +134,18 @@ Invalid SMILES raise a `ValueError` that lists the offending positions.
 ├── README.md          <- The top-level README
 ├── app.py             <- Streamlit user interface
 ├── data
-│   ├── external       <- Data from third party sources
 │   ├── interim        <- Intermediate data that has been transformed
 │   ├── processed      <- Cached feature matrices
 │   └── raw            <- The original, immutable data dump (REAL_CycPeptMPDB.csv)
 │
-├── docs               <- A default mkdocs project; see www.mkdocs.org for details
-│
 ├── models             <- Trained pipelines (*.pkl) and metadata.json
-│
-├── notebooks          <- Jupyter notebooks. Naming convention is a number (for ordering),
-│                         the creator's initials, and a short `-` delimited description, e.g.
-│                         `1.0-jqp-initial-data-exploration`.
 │
 ├── pyproject.toml     <- Package metadata, dependencies, and ruff configuration
 │
-├── references         <- Data dictionaries, manuals, and all other explanatory materials.
-│
-├── reports            <- Generated analysis (cv_results.csv, HTML, PDF, ...)
+├── reports            <- Generated analysis (cv_results.csv, ...)
 │   └── figures        <- Generated graphics and figures to be used in reporting
 │
-└── cycloperm          <- Source code for use in this project.
+└── cycloperm          <- Source code
     │
     ├── __init__.py             <- Makes cycloperm a Python module
     ├── config.py               <- Paths and constants (resolved from the repo root)
