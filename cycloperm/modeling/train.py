@@ -6,7 +6,7 @@ Protocol (per seed):
   3. Compare models on validation; report test once as the unbiased estimate.
   4. Repeat over several seeds and report mean +/- std (a single split is very noisy).
 
-Run:  python -m cycpep_ml.modeling.train --seeds 42 43 44
+Run:  python -m cycloperm.modeling.train --seeds 42 43 44
 """
 from __future__ import annotations
 
@@ -32,11 +32,11 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVR
 
-from cycpep_ml import config
-from cycpep_ml.dataset import load_dataset, split_indices
-from cycpep_ml.features import FEATURE_VERSION, build_preprocessor, featurize_cached
+from cycloperm import config
+from cycloperm.dataset import load_dataset, split_indices
+from cycloperm.features import FEATURE_VERSION, build_preprocessor, featurize_cached
 
-logger = logging.getLogger("cycpep_ml.train")
+logger = logging.getLogger("cycloperm.train")
 
 
 def banner(title: str) -> None:
