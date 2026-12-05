@@ -43,17 +43,17 @@ The dataset contained in this repository may be outdated; download the cyclic pe
 | `SMILES` | Molecule structure |
 | `PAMPA` | PAMPA permeability on a log scale (higher = more permeable) |
 
-To use different column names or a different path, edit `cycpep_ml/config.py`.
+To use different column names or a different path, edit `cycloperm/config.py`.
 
 Cleaning performed automatically (and logged at startup): rows with a missing or non-numeric target and invalid SMILES are dropped, SMILES are canonicalised, and replicate measurements of the same molecule are averaged into one row.
 
 ## Method
 
-**Features** (`cycpep_ml/features.py`): Morgan *count* fingerprints (radius 2, 2048 bits) plus all RDKit 2D descriptors. Featurisation is stateless and cached. Everything data-dependent (median imputation, log-compression of heavy-tailed descriptors, standardisation, clipping to ±5 SD, removal of rare fingerprint bits) happens inside the scikit-learn pipeline and is fit on training data only, so nothing leaks from validation or test sets.
+**Features** (`cycloperm/features.py`): Morgan *count* fingerprints (radius 2, 2048 bits) plus all RDKit 2D descriptors. Featurisation is stateless and cached. Everything data-dependent (median imputation, log-compression of heavy-tailed descriptors, standardisation, clipping to ±5 SD, removal of rare fingerprint bits) happens inside the scikit-learn pipeline and is fit on training data only, so nothing leaks from validation or test sets.
 
-**Splitting** (`cycpep_ml/dataset.py`): randomised scaffold split (80/10/10) on Murcko scaffolds, so test molecules have scaffolds never seen in training. A random split is available for comparison (`make train-random`).
+**Splitting** (`cycloperm/dataset.py`): randomised scaffold split (80/10/10) on Murcko scaffolds, so test molecules have scaffolds never seen in training. A random split is available for comparison (`make train-random`).
 
-**Models** (`cycpep_ml/modeling/train.py`): mean-predictor baseline, Ridge regression, RBF support vector regression, random forest and histogram gradient boosting. All use the same preprocessing and a standardised target.
+**Models** (`cycloperm/modeling/train.py`): mean-predictor baseline, Ridge regression, RBF support vector regression, random forest and histogram gradient boosting. All use the same preprocessing and a standardised target.
 
 **Evaluation protocol**, repeated for several random seeds:
 1. Hyperparameters are tuned by random search with scaffold-grouped cross-validation inside the training set only.
@@ -91,7 +91,7 @@ Run `make help` for the full list. The main ones:
 ## Using the models from Python
 
 ```python
-from cycpep_ml.modeling.predict import predict_permeability
+from cycloperm.modeling.predict import predict_permeability
 
 predict_permeability("CC1NC(=O)C(C)NC(=O)C(C)NC(=O)C(C)NC(=O)C(C)NC(=O)C(C)NC1=O")   # float, best model
 predict_permeability(["<smiles 1>", "<smiles 2>"], model_name="svm")                  # numpy array
@@ -123,7 +123,7 @@ Invalid SMILES raise a `ValueError` that lists the offending positions.
 | `Model checkpoint not found` | Run `make train` |
 | `Feature version mismatch` | Retrain with `make train` |
 | Warning about scikit-learn version mismatch | Retrain in the current environment |
-| `ModuleNotFoundError: cycpep_ml` | Run `make requirements` (editable install) and run commands from the repo root |
+| `ModuleNotFoundError: cycloperm` | Run `make requirements` (editable install) and run commands from the repo root |
 | Stale results after editing `features.py` | `make clean-features` |
 
 ## Project Organization
@@ -156,7 +156,7 @@ Invalid SMILES raise a `ValueError` that lists the offending positions.
 │
 └── cycloperm          <- Source code for use in this project.
     │
-    ├── __init__.py             <- Makes cycpep_ml a Python module
+    ├── __init__.py             <- Makes cycloperm a Python module
     ├── config.py               <- Paths and constants (resolved from the repo root)
     ├── dataset.py              <- Loading, cleaning, de-duplication, scaffold/random splits
     ├── features.py             <- Fingerprints, descriptors, and the preprocessing pipeline
