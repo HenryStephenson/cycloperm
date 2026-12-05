@@ -10,9 +10,9 @@ import streamlit as st
 from rdkit import Chem, DataStructs
 from rdkit.Chem import Descriptors, Draw, rdFingerprintGenerator, rdMolDescriptors
 
-from cycpep_ml import config
-from cycpep_ml.dataset import load_dataset
-from cycpep_ml.modeling.predict import predict_permeability
+from cycloperm import config
+from cycloperm.dataset import load_dataset
+from cycloperm.modeling.predict import predict_permeability
 
 st.set_page_config(page_title="Cyclic Peptide Permeability Predictor", page_icon="🧬", layout="wide")
 
@@ -202,7 +202,7 @@ with st.sidebar.expander("About this tool"):
     st.markdown(
         "Predictions are statistical estimates, not measurements. Check the *confidence* column: "
         "molecules dissimilar to the training set are extrapolations. GCN/DMPNN models can be added "
-        "once their training scripts exist in `cycpep_ml/modeling/`."
+        "once their training scripts exist in `cycloperm/modeling/`."
     )
 
 # --------------------------------------------------------------------------- #
