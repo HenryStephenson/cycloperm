@@ -10,8 +10,8 @@ import joblib
 import numpy as np
 import sklearn
 
-from cycpep_ml import config
-from cycpep_ml.features import FEATURE_VERSION, featurize
+from cycloperm import config
+from cycloperm.features import FEATURE_VERSION, featurize
 
 _METADATA_PATH = config.MODELS_DIR / "metadata.json"
 
