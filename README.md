@@ -11,8 +11,8 @@ Leveraging physicochemical descriptors and fingerprints of macrocyclic peptides 
 Requires Python 3.13 and [conda](https://docs.conda.io/).
 
 ```bash
-git clone git@github.com:HenryStephenson/exsu500-project.git
-cd exsu500-project
+git clone git@github.com:HenryStephenson/cycloperm.git
+cd cycloperm
 
 # 1. Create and activate an environment
 make create_environment
