@@ -2,7 +2,7 @@
 # GLOBALS                                                                       #
 #################################################################################
 
-PROJECT_NAME = cycpep-permeability
+PROJECT_NAME = cycloperm
 PYTHON_VERSION = 3.13
 PYTHON_INTERPRETER = python
 
@@ -12,7 +12,7 @@ SPLIT ?= scaffold
 N_ITER ?= 20
 CV_FOLDS ?= 5
 
-TRAIN_MODULE = cycpep_ml.modeling.train
+TRAIN_MODULE = cycloperm.modeling.train
 
 #################################################################################
 # COMMANDS                                                                      #
@@ -43,7 +43,7 @@ train-random:
 .PHONY: predict
 predict:
 	@test -n "$$SMILES" || { echo "Usage: make predict SMILES=\"<smiles>\""; exit 1; }
-	@$(PYTHON_INTERPRETER) -c "import os; from cycpep_ml.modeling.predict import predict_permeability as p; print(p(os.environ['SMILES']))"
+	@$(PYTHON_INTERPRETER) -c "import os; from cycloperm.modeling.predict import predict_permeability as p; print(p(os.environ['SMILES']))"
 
 ## Launch the interactive Streamlit web UI
 .PHONY: app
