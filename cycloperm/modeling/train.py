@@ -6,7 +6,12 @@ Protocol (per seed):
   3. Compare models on validation; report test once as the unbiased estimate.
   4. Repeat over several seeds and report mean +/- std (a single split is very noisy).
 
+GNN models (gcn, dmpnn, and the graph+descriptor hybrid dmpnn_desc) take SMILES directly and use fixed hyperparameters with early stopping
+on a held-out slice of the training data (no grouped-CV search: far too slow for a laptop).
+
 Run:  python -m cycloperm.modeling.train --seeds 42 43 44
+      python -m cycloperm.modeling.train --models gcn dmpnn   # only the GNNs; results are merged
+                                                              # into the saved baseline results
 """
 from __future__ import annotations
 
@@ -31,10 +36,17 @@ from sklearn.model_selection import GroupKFold, KFold, RandomizedSearchCV
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVR
+import torch
 
 from cycloperm import config
 from cycloperm.dataset import load_dataset, split_indices
-from cycloperm.features import FEATURE_VERSION, build_preprocessor, featurize_cached
+from cycloperm.features import (
+    FEATURE_VERSION,
+    build_preprocessor,
+    featurize_cached,
+    pack_smiles_and_descriptors,
+)
+from cycloperm.modeling.gnn import DEFAULT_EPOCHS, GNNRegressor
 
 logger = logging.getLogger("cycloperm.train")
 
@@ -70,7 +82,7 @@ def _wrap(regressor) -> Pipeline:
     )
 
 
-def model_specs(seed: int) -> dict[str, tuple[Pipeline, dict]]:
+def model_specs(seed: int, epochs: int = DEFAULT_EPOCHS) -> dict[str, tuple[object, dict]]:
     p = "model__regressor__"
     return {
         "dummy_mean": (_wrap(DummyRegressor(strategy="mean")), {}),
@@ -107,7 +119,26 @@ def model_specs(seed: int) -> dict[str, tuple[Pipeline, dict]]:
                 p + "l2_regularization": loguniform(1e-3, 1e1),
             },
         ),
+        # GNNs: no search space ({}), so fit_with_search just fits them once.
+        "gcn": (GNNRegressor(arch="gcn", epochs=epochs, random_state=seed), {}),
+        "dmpnn": (GNNRegressor(arch="dmpnn", epochs=epochs, random_state=seed), {}),
+        # Hybrid: D-MPNN graph vector + normalised RDKit descriptors in the final MLP.
+        "dmpnn_desc": (
+            GNNRegressor(arch="dmpnn", use_descriptors=True, epochs=epochs, random_state=seed),
+            {},
+        ),
     }
+
+
+def _select(specs: dict, models: list[str] | None) -> dict:
+    return {n: v for n, v in specs.items() if not models or n in models}
+
+
+def _inputs_for(pipe, smiles_all, X_all):
+    """What each model consumes: SMILES (GNNs), SMILES + raw descriptors (hybrid), or features."""
+    if getattr(pipe, "use_descriptors", False):
+        return pack_smiles_and_descriptors(smiles_all, X_all)
+    return smiles_all if getattr(pipe, "takes_smiles", False) else X_all
 
 
 def fit_with_search(pipe, params, X, y, groups, n_iter, cv_folds, grouped, seed):
@@ -135,6 +166,9 @@ def diagnose(name, best, y_train, y_test, test_pred) -> None:
     span = hi - lo
     if test_pred.min() < lo - span or test_pred.max() > hi + span:
         logger.warning("   [WARNING] %s extrapolates far outside the training target range.", name)
+
+    if not hasattr(best, "named_steps"):  # GNNs: nothing sklearn-specific to inspect
+        return
 
     prep = best.named_steps["prep"]
     n_fp = int(prep.named_transformers_["fp"].named_steps["freq"].mask_.sum())
@@ -171,15 +205,48 @@ def print_summary(results: pd.DataFrame) -> None:
 # --------------------------------------------------------------------------- #
 # Main
 # --------------------------------------------------------------------------- #
-def train_baselines(seeds, split="scaffold", n_iter=20, cv_folds=5, save=True) -> pd.DataFrame:
+def _read_json(path) -> dict:
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def _merge_saved_results(results: pd.DataFrame, split: str, prev_meta: dict) -> tuple[pd.DataFrame, bool]:
+    """Keep saved rows of models that were not re-run (e.g. baselines when only GNNs are trained).
+
+    Only done when the saved results used the same split type; otherwise they are replaced.
+    """
+    path = config.REPORTS_DIR / "cv_results.csv"
+    if not path.exists():
+        return results, False
+    prev_split = prev_meta.get("split", split)  # no metadata.json (fresh clone): assume same split
+    if prev_split != split:
+        logger.warning("Saved results used split=%r, this run uses %r: replacing them.", prev_split, split)
+        return results, False
+    old = pd.read_csv(path)
+    old = old[~old["model"].isin(results["model"].unique())]
+    if old.empty:
+        return results, False
+    logger.info("Keeping saved results for models not re-run: %s", sorted(old["model"].unique()))
+    return pd.concat([old, results], ignore_index=True), True
+
+
+def train_baselines(
+    seeds, split="scaffold", n_iter=20, cv_folds=5, save=True, models=None, epochs=DEFAULT_EPOCHS
+) -> pd.DataFrame:
     banner("1. DATASET")
     df = load_dataset()
     y_all = df["y"].to_numpy()
     scaffolds = df["scaffold"].to_numpy()
+    smiles_all = df["smiles"].to_numpy()  # GNN models consume SMILES directly
 
     banner("2. FEATURES (computed once; preprocessing is fit per training fold)")
-    X_all = featurize_cached(df["smiles"].tolist())
-    logger.info("Raw feature matrix: %s | non-finite entries: %d", X_all.shape, int((~np.isfinite(X_all)).sum()))
+    selected = _select(model_specs(seeds[0], epochs), models)
+    if any(not getattr(p, "takes_smiles", False) or getattr(p, "use_descriptors", False)
+           for p, _ in selected.values()):
+        X_all = featurize_cached(df["smiles"].tolist())
+        logger.info("Raw feature matrix: %s | non-finite entries: %d", X_all.shape, int((~np.isfinite(X_all)).sum()))
+    else:
+        X_all = None
+        logger.info("Only graph-only models selected: graph features are built inside the models.")
 
     rows, first_seed_models, first_seed_params = [], {}, {}
     for k, seed in enumerate(seeds):
@@ -190,26 +257,32 @@ def train_baselines(seeds, split="scaffold", n_iter=20, cv_folds=5, save=True) -
             logger.info("   %-5s n=%-5d mean %.3f | std %.3f | min %.3f | max %.3f",
                         label, len(idx), y.mean(), y.std(), y.min(), y.max())
 
-        for name, (pipe, params) in model_specs(seed).items():
+        for name, (pipe, params) in _select(model_specs(seed, epochs), models).items():
             logger.info("\n--- %s ---", name.upper())
+            inputs = _inputs_for(pipe, smiles_all, X_all)
             best, best_params, cv_rmse = fit_with_search(
-                pipe, params, X_all[tr], y_all[tr], scaffolds[tr], n_iter, cv_folds,
+                pipe, params, inputs[tr], y_all[tr], scaffolds[tr], n_iter, cv_folds,
                 grouped=(split == "scaffold"), seed=seed,
             )
             if best_params:
                 logger.info("   best params: %s | CV RMSE %.4f", best_params, cv_rmse)
+            preds = {}
             for split_name, idx in (("train", tr), ("val", va), ("test", te)):
-                pred = best.predict(X_all[idx])
-                m = regression_metrics(y_all[idx], pred)
+                preds[split_name] = best.predict(inputs[idx])
+                m = regression_metrics(y_all[idx], preds[split_name])
                 rows.append({"seed": seed, "model": name, "split": split_name, "cv_rmse": cv_rmse, **m})
                 logger.info("   [%-5s] MAE %.4f | RMSE %.4f | R2 %.4f | Spearman %.4f",
                             split_name, m["mae"], m["rmse"], m["r2"], m["spearman"])
-            diagnose(name, best, y_all[tr], y_all[te], best.predict(X_all[te]))
+            diagnose(name, best, y_all[tr], y_all[te], preds["test"])
             if k == 0:
                 first_seed_models[name] = best
                 first_seed_params[name] = best_params
 
     results = pd.DataFrame(rows)
+    prev_meta = _read_json(config.MODELS_DIR / "metadata.json") if save else {}
+    merged = False
+    if save:
+        results, merged = _merge_saved_results(results, split, prev_meta)
     print_summary(results)
 
     # Model selection uses VALIDATION only (never test).
@@ -224,15 +297,16 @@ def train_baselines(seeds, split="scaffold", n_iter=20, cv_folds=5, save=True) -
             joblib.dump(model, config.MODELS_DIR / f"{name}_model.pkl")
         results.to_csv(config.REPORTS_DIR / "cv_results.csv", index=False)
         summary = results.groupby(["model", "split"])[["mae", "rmse", "r2", "pearson", "spearman"]].mean()
+        old_params = prev_meta.get("best_params_first_seed", {}) if merged else {}
         meta = {
             "best_model": best_name,
             "split": split,
-            "seeds": list(seeds),
+            "seeds": sorted(int(x) for x in results["seed"].unique()),
             "trained_at": datetime.now(timezone.utc).isoformat(),
             "feature_version": FEATURE_VERSION,
             "versions": {"python": platform.python_version(), "sklearn": sklearn.__version__,
-                         "rdkit": rdkit.__version__, "numpy": np.__version__},
-            "best_params_first_seed": first_seed_params,
+                         "rdkit": rdkit.__version__, "numpy": np.__version__, "torch": torch.__version__},
+            "best_params_first_seed": {**old_params, **first_seed_params},
             "mean_metrics": {f"{m}/{s}": row.to_dict() for (m, s), row in summary.iterrows()},
             "note": "Saved models were fit on the training split of the first seed only.",
         }
@@ -250,10 +324,15 @@ def main() -> None:
     ap.add_argument("--split", choices=["scaffold", "random"], default="scaffold")
     ap.add_argument("--n-iter", type=int, default=20, help="random-search candidates per model")
     ap.add_argument("--cv-folds", type=int, default=5)
+    ap.add_argument("--models", nargs="+", choices=list(model_specs(config.RANDOM_SEED)), default=None,
+                    help="train only these models (default: all); saved results of the others are kept")
+    ap.add_argument("--epochs", type=int, default=DEFAULT_EPOCHS,
+                    help="max training epochs for the GNN models (early stopping usually ends sooner)")
     ap.add_argument("--no-save", action="store_true")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    train_baselines(args.seeds, args.split, args.n_iter, args.cv_folds, save=not args.no_save)
+    train_baselines(args.seeds, args.split, args.n_iter, args.cv_folds, save=not args.no_save,
+                    models=args.models, epochs=args.epochs)
 
 
 if __name__ == "__main__":
