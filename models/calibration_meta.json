@@ -6,7 +6,10 @@
   "n_test": 722,
   "models": [
     "dummy_mean",
+    "ridge_regression",
+    "random_forest",
     "svm",
+    "gcn",
     "dmpnn",
     "dmpnn_desc"
   ],
@@ -15,6 +18,6 @@
     0.1,
     0.05
   ],
-  "created": "2026-12-07T05:53:57.310588+00:00",
+  "created": "2026-12-07T06:59:47.729973+00:00",
   "note": "Calibration set = validation split; test split is never used to fit anything here."
 }
