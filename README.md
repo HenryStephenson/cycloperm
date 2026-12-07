@@ -27,7 +27,13 @@ make train-quick
 # 4. Train and evaluate all models (saves models/, metrics and reports)
 make train
 
-# 6. Use the models
+# 5. Run the binary classification with a -6 logPAMPA threshold
+make classify
+
+# 6. Generate the model card
+make model-card
+
+# 7. Use the models
 make app                                   # Streamlit UI
 make predict SMILES="<your smiles here>"   # one-off command-line prediction
 ```
@@ -53,7 +59,7 @@ Cleaning performed automatically (and logged at startup): rows with a missing or
 
 **Splitting** (`cycloperm/dataset.py`): randomised scaffold split (80/10/10) on Murcko scaffolds, so test molecules have scaffolds never seen in training. A random split is available for comparison (`make train-random`).
 
-**Models** (`cycloperm/modeling/train.py`): mean-predictor baseline, Ridge regression, RBF support vector regression, random forest and histogram gradient boosting. All use the same preprocessing and a standardised target.
+**Models** (`cycloperm/modeling/train.py`): mean-predictor baseline, Ridge regression, RBF support vector regression, random forest and histogram gradient boosting, graph convolutional network (GCN), directed message passing neural network (DMPNN), and a DMPNN with physicochemical descriptors added as features after the graph-based model stage. All use the same preprocessing and a standardised target.
 
 **Evaluation protocol**, repeated for several random seeds:
 1. Hyperparameters are tuned by random search with scaffold-grouped cross-validation inside the training set only.
@@ -74,6 +80,8 @@ Run `make help` for the full list. The main ones:
 | `make train-quick` | One-seed, fast smoke test; saves nothing |
 | `make train-random` | Same as `train` with a random split, for comparison; saves nothing |
 | `make predict SMILES="..."` | Predict permeability for one molecule |
+| `make classify` | Run the binary classification analysis after training the models |
+| `make model-card` | Generates the model card file for the top models |
 | `make app` | Launch the Streamlit app |
 | `make clean` | Delete compiled files, trained models, metadata and result tables |
 | `make clean-features` | Delete the cached feature matrices (do this after editing `features.py`) |
@@ -130,6 +138,7 @@ Invalid SMILES raise a `ValueError` that lists the offending positions.
 
 ```
 ├── LICENSE            <- Open-source license
+├── MODEL_CARD.md      <- Model card for top models
 ├── Makefile           <- Convenience commands (`make train`, `make app`, `make predict`, ...)
 ├── README.md          <- The top-level README
 ├── app.py             <- Streamlit user interface
@@ -140,10 +149,13 @@ Invalid SMILES raise a `ValueError` that lists the offending positions.
 │
 ├── models             <- Trained pipelines (*.pkl) and metadata.json
 │
+├── packages.txt       <- Required packages
 ├── pyproject.toml     <- Package metadata, dependencies, and ruff configuration
 │
 ├── reports            <- Generated analysis (cv_results.csv, ...)
 │   └── figures        <- Generated graphics and figures to be used in reporting
+│
+├── requirements.txr   <- Required dependencies
 │
 └── cycloperm          <- Source code
     │
