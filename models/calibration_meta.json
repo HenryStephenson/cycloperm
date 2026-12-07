@@ -1,0 +1,20 @@
+{
+  "seed": 42,
+  "split": "scaffold",
+  "cutoff": -6.0,
+  "n_calibration": 723,
+  "n_test": 722,
+  "models": [
+    "dummy_mean",
+    "svm",
+    "dmpnn",
+    "dmpnn_desc"
+  ],
+  "alphas": [
+    0.2,
+    0.1,
+    0.05
+  ],
+  "created": "2026-12-07T05:53:57.310588+00:00",
+  "note": "Calibration set = validation split; test split is never used to fit anything here."
+}
