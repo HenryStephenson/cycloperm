@@ -13,6 +13,10 @@ N_ITER ?= 20
 CV_FOLDS ?= 5
 
 TRAIN_MODULE = cycloperm.modeling.train
+# Models evaluated by `make classify` and offered (with confidence) in the app
+CLASSIFY_MODELS ?= dummy_mean svm dmpnn dmpnn_desc
+# Packages pinned into requirements.txt for free hosting (see `make deploy-requirements`)
+DEPLOY_PACKAGES ?= torch scikit-learn numpy pandas scipy joblib rdkit streamlit
 
 #################################################################################
 # COMMANDS                                                                      #
@@ -50,7 +54,23 @@ predict:
 app:
 	streamlit run app.py
 
-## Delete compiled Python files, trained models, metadata and result tables
+## Binary classification (permeable if log PAMPA >= -6), confusion matrices and confidence calibration, from the SAVED weights (no retraining)
+.PHONY: classify
+classify:
+	$(PYTHON_INTERPRETER) -m cycloperm.modeling.classify --models $(CLASSIFY_MODELS)
+
+## Write MODEL_CARD.md from the saved results (run `make classify` first)
+.PHONY: model-card
+model-card:
+	$(PYTHON_INTERPRETER) -m cycloperm.modeling.model_card
+
+## Write requirements.txt for free hosting: CPU-only PyTorch, versions pinned to THIS environment (the one that trained the weights)
+.PHONY: deploy-requirements
+deploy-requirements:
+	@$(PYTHON_INTERPRETER) -c "import sys; from importlib.metadata import version as v; open('requirements.txt','w').write('--extra-index-url https://download.pytorch.org/whl/cpu\n'+''.join(f'{p}=={v(p).split(chr(43))[0]}\n' for p in sys.argv[1:]))" $(DEPLOY_PACKAGES)
+	@echo "Wrote requirements.txt:" && cat requirements.txt
+
+## Delete compiled Python files, trained models, metadata and result tables (WARNING: deletes your trained weights)
 .PHONY: clean
 clean:
 	find . -type f -name "*.py[co]" -delete
