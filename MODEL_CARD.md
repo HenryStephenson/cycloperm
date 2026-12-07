@@ -22,7 +22,7 @@ This card covers three models trained on the same data and split: `svm`, `dmpnn`
 
 ## 3. Data
 
-- **Source:** CycPeptMPDB (database of cyclic-peptide membrane permeability), file `data/raw/REAL_CycPeptMPDB.csv`, target column `PAMPA`. **TODO:** add the exact citation and licence the database's custodians request.
+- **Source:** CycPeptMPDB (database of cyclic-peptide membrane permeability), file `data/raw/REAL_CycPeptMPDB.csv`, target column `PAMPA`.
 - **Cleaning (automatic, logged):** rows with a missing/non-numeric target or invalid SMILES dropped; SMILES canonicalised; replicate measurements of one molecule averaged. 
 - **Resulting dataset:** 7227 unique molecules; log PAMPA range -10.00 to -3.90 (mean -5.91, SD 1.12); 66.5 % are ≥ -6.
 - **Training data:** randomised scaffold split (80/10/10), seed 42: **5782** training molecules (the GNNs additionally hold out 10 % of these for early stopping).
@@ -148,5 +148,3 @@ make train          # tunes + evaluates all models, saves weights
 make classify       # binary classification, confusion matrices, confidence calibration (uses saved weights)
 make model-card     # regenerates this file
 ```
-
-**TODO (human):** authors/contact, dataset citation + licence, and the URL of the deployed app.
