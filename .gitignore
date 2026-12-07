@@ -2,8 +2,8 @@
 /data/
 
 data/processed/features_*.npy
-models/*.pkl
-models/metadata.json
+# models/*.pkl
+# models/metadata.json
 
 # Mac OS-specific storage files
 .DS_Store
