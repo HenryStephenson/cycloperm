@@ -14,7 +14,7 @@ CV_FOLDS ?= 5
 
 TRAIN_MODULE = cycloperm.modeling.train
 # Models evaluated by `make classify` and offered (with confidence) in the app
-CLASSIFY_MODELS ?= dummy_mean svm dmpnn dmpnn_desc
+CLASSIFY_MODELS ?= dummy_mean ridge_regression random_forest svm gcn dmpnn dmpnn_desc
 # Packages pinned into requirements.txt for free hosting (see `make deploy-requirements`)
 DEPLOY_PACKAGES ?= torch scikit-learn numpy pandas scipy joblib rdkit streamlit
 
