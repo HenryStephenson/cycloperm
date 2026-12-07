@@ -32,7 +32,7 @@ train:
 ## Quick smoke test of the training pipeline (1 seed, 5 search candidates, nothing saved)
 .PHONY: train-quick
 train-quick:
-	$(PYTHON_INTERPRETER) -m $(TRAIN_MODULE) --seeds 42 --n-iter 5 --no-save
+	$(PYTHON_INTERPRETER) -m $(TRAIN_MODULE) --seeds 42 --n-iter 5 --epochs 2 --no-save
 
 ## Same as train but with a random split, for comparison with the scaffold split (nothing saved)
 .PHONY: train-random

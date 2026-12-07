@@ -11,7 +11,7 @@ import numpy as np
 import sklearn
 
 from cycloperm import config
-from cycloperm.features import FEATURE_VERSION, featurize
+from cycloperm.features import FEATURE_VERSION, featurize, pack_smiles_and_descriptors
 
 _METADATA_PATH = config.MODELS_DIR / "metadata.json"
 
@@ -53,6 +53,13 @@ def predict_permeability(smiles: str | Sequence[str], model_name: str | None = N
         model_name = _load_metadata().get("best_model", "random_forest")
 
     pipeline = _load_model(model_name)
-    X = featurize(smiles_list)  # raises ValueError listing any invalid SMILES
+    # GNN models take SMILES and build graphs themselves (the hybrid also gets raw descriptors);
+    # sklearn pipelines take the feature matrix. Invalid SMILES raise a ValueError either way.
+    if getattr(pipeline, "use_descriptors", False):
+        X = pack_smiles_and_descriptors(smiles_list, featurize(smiles_list))
+    elif getattr(pipeline, "takes_smiles", False):
+        X = smiles_list
+    else:
+        X = featurize(smiles_list)
     preds = pipeline.predict(X)  # preprocessing + target inverse-transform happen inside
     return float(preds[0]) if single else np.asarray(preds)
