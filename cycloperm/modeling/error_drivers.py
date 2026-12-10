@@ -1,6 +1,6 @@
 """Which peptides are the models worst on, and which properties go with large errors?
 
-Follow-up to error_by_chemistry.py (run `make classify` first; needs reports/test_predictions.csv).
+Follow-up to error_by_chemistry.py (run 'make classify' first; needs reports/test_predictions.csv).
 Three exploratory analyses on the seed-42 test split. None of them is used to choose a model.
 
 1. Worst cases. The most badly predicted test peptides (by mean absolute error over the models),
@@ -28,7 +28,6 @@ Run from the repository root:
 from __future__ import annotations
 
 import argparse
-import json
 import logging
 
 import numpy as np
@@ -46,16 +45,25 @@ CHEMISTRY = ["n_methyl_amides", "largest_ring", "heavy_atoms", "tpsa", "h_bond_d
 # mol_weight is left out of the joint model: it is almost a copy of heavy_atoms (see VIF output).
 
 
-def rebuild_split():
-    """Dataset plus the train/test indices that produced the saved weights (as classify.py does)."""
-    from cycloperm.dataset import load_dataset, split_indices
+def saved_split():
+    """Dataset plus train/test indices taken from the files `make classify` saved.
 
-    meta_path = config.MODELS_DIR / "metadata.json"
-    meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
-    seed = int((meta.get("seeds") or [config.RANDOM_SEED])[0])
-    split = meta.get("split", "scaffold")
+    The indices are read from reports/test_predictions.csv (test) and models/calibration_data.csv
+    (validation); training is everything else. Re-running the scaffold split instead can give a
+    different answer on another machine if RDKit's version differs, so we do not rebuild it.
+    """
+    from cycloperm.dataset import load_dataset
+
     df = load_dataset()
-    train, _, test = split_indices(df, method=split, seed=seed)
+    test = pd.read_csv(config.REPORTS_DIR / "test_predictions.csv")["mol_idx"].to_numpy()
+    cal_path = config.MODELS_DIR / "calibration_data.csv"
+    if cal_path.exists():
+        val = pd.read_csv(cal_path)["mol_idx"].to_numpy()
+    else:
+        logger.warning("%s not found; validation peptides will count as training.", cal_path)
+        val = np.array([], dtype=int)
+    train = np.setdiff1d(np.arange(len(df)), np.concatenate([test, val]))
+    logger.info("Saved split: train %d | validation %d | test %d", len(train), len(val), len(test))
     return df, train, test
 
 
@@ -257,10 +265,8 @@ def run(models: list[str] | None = None, n_boot: int = 1000) -> None:
     long_table, models = load_test_table(models)
     long_table = add_features(long_table)
 
-    df, train, test = rebuild_split()
+    df, train, _ = saved_split()
     mol = molecule_table(long_table)
-    if not set(mol["mol_idx"]).issubset(set(test)):
-        raise ValueError("test_predictions.csv does not match the rebuilt test split.")
 
     mol["scaffold"] = df["scaffold"].to_numpy()[mol["mol_idx"].to_numpy()]
     logger.info("Computing similarity to %d training peptides...", len(train))
